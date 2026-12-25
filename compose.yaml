@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: metaflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: metaflow
+      POSTGRES_USER: metaflow
+      POSTGRES_PASSWORD: metaflow_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - metaflow_pgdata:/var/lib/postgresql/data
+
+volumes:
+  metaflow_pgdata:
