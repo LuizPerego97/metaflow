@@ -3,12 +3,18 @@ package com.perego.metaflow.auth.api;
 import com.perego.metaflow.auth.domain.Role;
 import com.perego.metaflow.auth.domain.UserEntity;
 import com.perego.metaflow.auth.infrastructure.UserRepository;
+import com.perego.metaflow.shared.config.security.JwtService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,10 +31,22 @@ public class AuthController {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+    private final JwtService jwtService;
+    private final long expirationMs;
 
-    public AuthController(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public AuthController(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            AuthenticationManager authenticationManager,
+            JwtService jwtService,
+            @Value("${security.jwt.expiration-ms:3600000}") long expirationMs
+    ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.authenticationManager = authenticationManager;
+        this.jwtService = jwtService;
+        this.expirationMs = expirationMs;
     }
 
     @PostMapping("/register")
@@ -43,6 +61,22 @@ public class AuthController {
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new RegisterResponse(saved.getId(), saved.getUsername(), saved.getRole()));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.username(), request.password())
+        );
+
+        UserDetails userDetails = authentication.getPrincipal() instanceof UserDetails principal
+                ? principal
+                : userRepository.findByUsername(request.username())
+                .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
+
+        String token = jwtService.generateToken(userDetails);
+
+        return ResponseEntity.ok(new LoginResponse(token, "Bearer", expirationMs));
     }
 
     @PatchMapping("/users/{id}/role")
@@ -61,9 +95,24 @@ public class AuthController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
+
+
     public record RegisterRequest(
             @NotBlank @Size(min = 3, max = 50) String username,
             @NotBlank @Size(min = 6, max = 100) String password
+    ) {
+    }
+
+    public record LoginRequest(
+            @NotBlank String username,
+            @NotBlank String password
+    ) {
+    }
+
+    public record LoginResponse(
+            String token,
+            String tokenType,
+            long expiresInMs
     ) {
     }
 

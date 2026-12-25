@@ -1,9 +1,13 @@
 package com.perego.metaflow.shared.exception;
 
 import com.perego.metaflow.workouts.domain.model.DomainException;
+import io.jsonwebtoken.JwtException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -15,7 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Translates domain, application, and request validation exceptions into RFC 9457 {@link ProblemDetail} responses.
+ * Translates domain, application, security, and request validation exceptions
+ * into RFC 9457 {@link ProblemDetail} responses.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -38,6 +43,26 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DomainException.class)
     public ProblemDetail handleDomainException(DomainException ex) {
         return buildProblemDetail(HttpStatus.UNPROCESSABLE_CONTENT, "Business rule violation", ex.getMessage());
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    public ProblemDetail handleBadCredentials(BadCredentialsException ex) {
+        return buildProblemDetail(HttpStatus.UNAUTHORIZED, "Unauthorized", "Invalid username or password.");
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ProblemDetail handleAuthenticationException(AuthenticationException ex) {
+        return buildProblemDetail(HttpStatus.UNAUTHORIZED, "Unauthorized", "Authentication failed.");
+    }
+
+    @ExceptionHandler(JwtException.class)
+    public ProblemDetail handleJwtException(JwtException ex) {
+        return buildProblemDetail(HttpStatus.UNAUTHORIZED, "Unauthorized", "Invalid or expired JWT token.");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        return buildProblemDetail(HttpStatus.FORBIDDEN, "Forbidden", "Insufficient permissions.");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

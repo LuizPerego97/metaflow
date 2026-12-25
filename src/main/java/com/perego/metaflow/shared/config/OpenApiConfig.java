@@ -1,22 +1,30 @@
 package com.perego.metaflow.shared.config;
 
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Configures OpenAPI 3 / Swagger UI metadata for the MetaFlow API.
- */
 @Configuration
 public class OpenApiConfig {
 
+    private static final String BEARER_SCHEME = "bearerAuth";
+
     @Bean
-    public OpenAPI metaFlowOpenAPI() {
+    public OpenAPI metaFlowOpenApi() {
         return new OpenAPI()
                 .info(new Info()
                         .title("MetaFlow API")
-                        .version("v1")
-                        .description("Modular personal performance platform — v1: Workouts & Body Metrics."));
+                        .version("v1"))
+                .addSecurityItem(new SecurityRequirement().addList(BEARER_SCHEME))
+                .components(new Components()
+                        .addSecuritySchemes(BEARER_SCHEME, new SecurityScheme()
+                                .name(BEARER_SCHEME)
+                                .type(SecurityScheme.Type.HTTP)
+                                .scheme("bearer")
+                                .bearerFormat("JWT")));
     }
 }
