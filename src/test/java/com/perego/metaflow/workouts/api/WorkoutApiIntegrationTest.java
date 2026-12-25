@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -30,6 +31,7 @@ class WorkoutApiIntegrationTest {
     @Test
     void fullWorkoutLifecycleAndFilteringShouldWorkEndToEnd() throws Exception {
         String createResponse = mockMvc.perform(post("/api/v1/workouts")
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -49,12 +51,14 @@ class WorkoutApiIntegrationTest {
         String sessionId = JsonPath.read(createResponse, "$.id");
 
         // Completing an empty workout violates a domain invariant -> 422
-        mockMvc.perform(patch("/api/v1/workouts/{id}/complete", sessionId))
+        mockMvc.perform(patch("/api/v1/workouts/{id}/complete", sessionId)
+                        .with(user("luiz")))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.title").value("Business rule violation"));
 
         // Zero sets or reps must fail validation without mutating the session
         mockMvc.perform(post("/api/v1/workouts/{id}/entries", sessionId)
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -69,6 +73,7 @@ class WorkoutApiIntegrationTest {
                 .andExpect(jsonPath("$.fieldErrors.sets").exists());
 
         mockMvc.perform(post("/api/v1/workouts/{id}/entries", sessionId)
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -82,7 +87,8 @@ class WorkoutApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.reps").exists());
 
-        mockMvc.perform(get("/api/v1/workouts"))
+        mockMvc.perform(get("/api/v1/workouts")
+                        .with(user("luiz")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(sessionId))
                 .andExpect(jsonPath("$[0].status").value("PLANNED"))
@@ -100,6 +106,7 @@ class WorkoutApiIntegrationTest {
                 }
                 """;
         mockMvc.perform(post("/api/v1/workouts/{id}/entries", sessionId)
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(entryPayload))
                 .andExpect(status().isOk())
@@ -107,6 +114,7 @@ class WorkoutApiIntegrationTest {
                 .andExpect(jsonPath("$.entries", hasSize(1)));
 
         mockMvc.perform(post("/api/v1/workouts/{id}/entries", sessionId)
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -121,19 +129,22 @@ class WorkoutApiIntegrationTest {
                 .andExpect(jsonPath("$.entries", hasSize(2)));
 
         // Complete -> 4*10*80 + 3*10*30 = 3200 + 900 = 4100.00
-        mockMvc.perform(patch("/api/v1/workouts/{id}/complete", sessionId))
+        mockMvc.perform(patch("/api/v1/workouts/{id}/complete", sessionId)
+                        .with(user("luiz")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.totalVolumeKg").value(4100.00));
 
         // Adding after completion violates immutability invariant -> 422
         mockMvc.perform(post("/api/v1/workouts/{id}/entries", sessionId)
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(entryPayload))
                 .andExpect(status().isUnprocessableContent());
 
         // Filter returns the matching session once (no duplicate from JOIN)
         mockMvc.perform(get("/api/v1/workouts")
+                        .with(user("luiz"))
                         .param("workoutType", "HYPERTROPHY")
                         .param("muscleGroup", "CHEST"))
                 .andExpect(status().isOk())
@@ -141,6 +152,7 @@ class WorkoutApiIntegrationTest {
                 .andExpect(jsonPath("$[0].id").value(sessionId));
 
         mockMvc.perform(get("/api/v1/workouts")
+                        .with(user("luiz"))
                         .param("muscleGroup", "LEGS"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
@@ -149,7 +161,8 @@ class WorkoutApiIntegrationTest {
     @Test
     void measurementListingEvolutionByPeriodAndDuplicateChecksShouldWorkEndToEnd() throws Exception {
         // Fewer than two measurements -> 422
-        mockMvc.perform(get("/api/v1/measurements/evolution"))
+        mockMvc.perform(get("/api/v1/measurements/evolution")
+                        .with(user("luiz")))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.title").value("Business rule violation"));
 
@@ -168,6 +181,7 @@ class WorkoutApiIntegrationTest {
                 }
                 """;
         mockMvc.perform(post("/api/v1/measurements")
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(dec01Payload))
                 .andExpect(status().isCreated())
@@ -175,6 +189,7 @@ class WorkoutApiIntegrationTest {
 
         // Exact duplicate (even with different numeric formatting) -> 409 Conflict
         mockMvc.perform(post("/api/v1/measurements")
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -194,6 +209,7 @@ class WorkoutApiIntegrationTest {
 
         // Same date, different weight -> 201 Created
         mockMvc.perform(post("/api/v1/measurements")
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -212,6 +228,7 @@ class WorkoutApiIntegrationTest {
 
         // Same date, different notes -> 201 Created
         mockMvc.perform(post("/api/v1/measurements")
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -230,6 +247,7 @@ class WorkoutApiIntegrationTest {
 
         // Same values on a different date -> 201 Created
         mockMvc.perform(post("/api/v1/measurements")
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -248,6 +266,7 @@ class WorkoutApiIntegrationTest {
 
         // Dec 12 and Dec 24 measurements
         mockMvc.perform(post("/api/v1/measurements")
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -264,6 +283,7 @@ class WorkoutApiIntegrationTest {
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/v1/measurements")
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -281,7 +301,8 @@ class WorkoutApiIntegrationTest {
                 .andExpect(jsonPath("$.bmi").value(25.31));
 
         // GET /api/v1/measurements returns full history ordered by recordedAt ascending
-        mockMvc.perform(get("/api/v1/measurements"))
+        mockMvc.perform(get("/api/v1/measurements")
+                        .with(user("luiz")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(6)))
                 .andExpect(jsonPath("$[0].recordedAt").value("2026-11-15"))
@@ -289,7 +310,8 @@ class WorkoutApiIntegrationTest {
                 .andExpect(jsonPath("$[5].recordedAt").value("2026-12-24"));
 
         // Default evolution compares the two most recent (Dec 12 -> Dec 24), without embedded history
-        mockMvc.perform(get("/api/v1/measurements/evolution"))
+        mockMvc.perform(get("/api/v1/measurements/evolution")
+                        .with(user("luiz")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.history").doesNotExist())
                 .andExpect(jsonPath("$.period.from").value("2026-12-12"))
@@ -302,6 +324,7 @@ class WorkoutApiIntegrationTest {
 
         // Period evolution (inclusive) compares first and last in range (Dec 01 -> Dec 24)
         mockMvc.perform(get("/api/v1/measurements/evolution")
+                        .with(user("luiz"))
                         .param("from", "2026-12-01")
                         .param("to", "2026-12-24"))
                 .andExpect(status().isOk())
@@ -316,17 +339,20 @@ class WorkoutApiIntegrationTest {
 
         // Invalid period: only one date -> 400
         mockMvc.perform(get("/api/v1/measurements/evolution")
+                        .with(user("luiz"))
                         .param("from", "2026-12-01"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Invalid request"));
 
         mockMvc.perform(get("/api/v1/measurements/evolution")
+                        .with(user("luiz"))
                         .param("to", "2026-12-24"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Invalid request"));
 
         // Invalid period: from after to -> 400
         mockMvc.perform(get("/api/v1/measurements/evolution")
+                        .with(user("luiz"))
                         .param("from", "2026-12-24")
                         .param("to", "2026-12-01"))
                 .andExpect(status().isBadRequest())
@@ -334,18 +360,21 @@ class WorkoutApiIntegrationTest {
 
         // Period with fewer than two measurements -> 422
         mockMvc.perform(get("/api/v1/measurements/evolution")
+                        .with(user("luiz"))
                         .param("from", "2026-11-01")
                         .param("to", "2026-11-30"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.title").value("Business rule violation"));
 
         // 404 for missing session
-        mockMvc.perform(patch("/api/v1/workouts/{id}/complete", UUID.randomUUID()))
+        mockMvc.perform(patch("/api/v1/workouts/{id}/complete", UUID.randomUUID())
+                        .with(user("luiz")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Resource not found"));
 
         // 400 for invalid request body
         mockMvc.perform(post("/api/v1/workouts")
+                        .with(user("luiz"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
