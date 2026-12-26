@@ -1,6 +1,6 @@
 # MetaFlow
 
-API REST em **monólito modular** para registro de treinos, cálculo de volume de carga, acompanhamento de medidas corporais e **assistente inteligente com Spring AI** (chat, transcrição de áudio e síntese de voz).
+API REST em **monólito modular** para registro de treinos, cálculo de volume de carga, acompanhamento de medidas corporais e **assistente inteligente com Spring AI** (comando de voz integrado, chat, transcrição de áudio, síntese de voz e Tool Calling real).
 
 > Projeto desenvolvido para o desafio de **Spring AI** da DIO, evoluindo o repositório **MetaFlow** com autenticação stateless via JWT, persistência em PostgreSQL e integração com a API da OpenAI.
 
@@ -8,29 +8,31 @@ API REST em **monólito modular** para registro de treinos, cálculo de volume d
 
 ## 1. O que o projeto faz
 
-O desafio original propõe um assistente baseado em IA voltado para **orçamento e transações financeiras**. Nesta entrega, a proposta foi adaptada integralmente para o domínio do **MetaFlow** — acompanhamento de **treinos e métricas corporais** — mantendo os princípios de **DDD tático leve** e **Ports & Adapters (Arquitetura Hexagonal)**:
+O desafio original propõe uma API de orçamento que usa IA para processar comandos de voz relacionados a transações financeiras. Nesta entrega, a mesma base técnica foi adaptada para o domínio do **MetaFlow** — **treinos e medidas corporais** — mantendo **DDD tático leve** e **Ports & Adapters (Arquitetura Hexagonal)**:
 
 - **Assistente de treinos (`assistant`)**:
-  - **Chat (`/api/v1/assistant/chat`)**: responde perguntas e interpreta comandos em português usando `ChatClient` com system prompt focado em treinos e métricas corporais.
-  - **Transcrição de áudio (`/api/v1/assistant/transcribe`)**: recebe arquivos de áudio (`multipart/form-data`) e transcreve para texto com Whisper (idioma padrão `pt`).
-  - **Síntese de voz (`/api/v1/assistant/speech`)**: converte texto em áudio MP3 (`audio/mpeg`) via TTS.
+  - **Comando de voz integrado (`POST /api/v1/assistant/voice`)**: recebe áudio, transcreve com Whisper, envia o texto ao `ChatClient` com Tool Calling ativo para consultar ou criar sessões reais via `WorkoutFacade` e retorna a resposta em JSON (`transcript` + `reply`) ou em áudio MP3 (`audio/mpeg`) quando `audioResponse=true`.
+  - **Chat (`POST /api/v1/assistant/chat`)**: interpreta comandos em português e executa ferramentas reais registradas no `ChatClient`.
+  - **Transcrição de áudio (`POST /api/v1/assistant/transcribe`)**: recebe arquivos de áudio (`multipart/form-data`) e transcreve para texto com Whisper (idioma padrão `pt`).
+  - **Síntese de voz (`POST /api/v1/assistant/speech`)**: converte texto em áudio MP3 (`audio/mpeg`) via TTS.
 - **Treinos e medidas corporais (`workouts`)**:
   - Ciclo de vida da sessão de treino (`PLANNED` → `IN_PROGRESS` → `COMPLETED`) com estratégias de cálculo de volume por tipo (`HYPERTROPHY`, `STRENGTH`, `CARDIO`).
   - Registro de peso e circunferências corporais, cálculo automático de IMC, proteção contra duplicatas (`409 Conflict`) e comparação de evolução por período.
 - **Autenticação e autorização (`auth`)**:
-  - Cadastro (`/api/v1/auth/register`), login (`/api/v1/auth/login`) com emissão de token JWT e gestão de roles (`USER`, `WORKOUT`, `ADMIN`).
+  - Cadastro (`POST /api/v1/auth/register`) criando usuários com role `WORKOUT` para acesso imediato a treinos e assistente após login.
+  - Login (`POST /api/v1/auth/login`) com emissão de token JWT e gestão de roles (`ADMIN` reservado para alterações de role e endpoints administrativos).
 
 ### Arquitetura modular
 
 ```text
 com.perego.metaflow
 ├── assistant
-│   ├── api                         # AssistantController e DTOs (request/response)
-│   ├── application                 # AssistantChatService, AudioTranscriptionService, SpeechSynthesisService
+│   ├── api                         # AssistantController e DTOs (chat, voice)
+│   ├── application                 # AssistantChatService, AudioTranscriptionService, SpeechSynthesisService, AssistantVoiceService
 │   ├── domain
 │   │   └── port                    # AssistantChatPort, AudioTranscriptionPort, SpeechSynthesisPort
 │   └── infrastructure
-│       ├── config                  # AssistantAiConfig (ChatClient e system prompt)
+│       ├── config                  # AssistantAiConfig (ChatClient, system prompt e defaultTools)
 │       ├── openai                  # OpenAiChatAdapter, OpenAiTranscriptionAdapter, OpenAiSpeechAdapter
 │       └── tools                   # WorkoutAssistantTools (@Tool conectado à WorkoutFacade)
 ├── auth
@@ -47,22 +49,24 @@ com.perego.metaflow
     └── infrastructure              # Entidades JPA, mappers e adapters PostgreSQL/H2
 ```
 
-As regras de aplicação do módulo `assistant` dependem apenas das portas de domínio (`AssistantChatPort`, `AudioTranscriptionPort`, `SpeechSynthesisPort`). Os adaptadores reais em `infrastructure.openai` implementam essas portas usando os clientes do Spring AI.
+As regras de aplicação do módulo `assistant` dependem apenas das portas de domínio (`AssistantChatPort`, `AudioTranscriptionPort`, `SpeechSynthesisPort`). Os adaptadores em `infrastructure.openai` implementam essas portas usando os clientes do Spring AI.
 
 ---
 
 ## 2. Melhoria implementada (Spring AI)
 
-Principais pontos adicionados nesta entrega sobre a base do MetaFlow:
+Principais recursos entregues sobre a base do MetaFlow:
 
-- **Integração com `ChatClient`**: bean `workoutAssistantChatClient` definido em `AssistantAiConfig`, configurado com system prompt em português do Brasil instruindo o assistente a não inventar dados de treino ou medidas e a usar as ferramentas disponíveis.
+- **`ChatClient` com Tool Calling real**: o bean `workoutAssistantChatClient` em `AssistantAiConfig` registra `WorkoutAssistantTools` via `.defaultTools(workoutAssistantTools)` e define um system prompt em português do Brasil instruindo a IA a consultar/registrar dados pelas ferramentas disponíveis, pedir esclarecimento quando faltarem parâmetros obrigatórios e nunca inventar valores.
+- **Ferramentas reais conectadas à `WorkoutFacade` (`WorkoutAssistantTools`)**:
+  - `listSessions()`: lista todas as sessões de treino cadastradas, retornando resumos estáveis (`WorkoutSessionSummary`).
+  - `createWorkoutSession(title, workoutType, sessionDate)`: valida título não vazio, tipo (`HYPERTROPHY`, `STRENGTH` ou `CARDIO`) e data ISO (`YYYY-MM-DD`) antes de criar a sessão via `WorkoutFacade`, retornando `WorkoutSessionSummary`.
+- **Fluxo integrado de comando de voz (`POST /api/v1/assistant/voice`)**: orquestrado por `AssistantVoiceService`, reutilizando `AudioTranscriptionService`, `AssistantChatService` e `SpeechSynthesisService`. Rejeita áudio ausente/vazio e transcrição vazia com `400 Bad Request` (`ProblemDetail`), evitando chamadas desnecessárias ao chat ou TTS.
 - **Adaptadores OpenAI ativos por padrão**:
   - `OpenAiChatAdapter` (`AssistantChatPort`) utilizando `ChatClient`.
-  - `OpenAiTranscriptionAdapter` (`AudioTranscriptionPort`) utilizando `OpenAiAudioTranscriptionModel` com `OpenAiAudioTranscriptionOptions` (suporte a `language`).
+  - `OpenAiTranscriptionAdapter` (`AudioTranscriptionPort`) utilizando `OpenAiAudioTranscriptionModel` com `OpenAiAudioTranscriptionOptions`.
   - `OpenAiSpeechAdapter` (`SpeechSynthesisPort`) utilizando `OpenAiAudioSpeechModel`.
-- **Tool Calling (`WorkoutAssistantTools`)**: componente `@Component` conectado diretamente à `WorkoutFacade`, expondo a ferramenta anotada com `@Tool` (`listSessions()` → `workoutFacade.listWorkoutSessions(null, null)`).
-  - *Nota técnica*: a ferramenta está declarada e integrada à `WorkoutFacade`, pronta para ser vinculada explicitamente ao `ChatClient` (ex.: `.defaultTools(...)`) e expandida com novas operações de consulta e registro.
-- **Rotas protegidas em `/api/v1/assistant/**`**: `SecurityConfig` exige autenticação JWT com role `WORKOUT` ou `ADMIN` para acessar qualquer endpoint do assistente.
+- **Rotas protegidas em `/api/v1/assistant/**`**: `SecurityConfig` exige autenticação JWT com role `WORKOUT` ou `ADMIN` para todos os endpoints do assistente.
 - **Configuração centralizada via `application.properties`** (sem chaves hardcoded):
 
 ```properties
@@ -83,7 +87,7 @@ Stack real definida no `build.gradle` e configuração de segurança do projeto:
 - **Linguagem e runtime**: Java 21
 - **Frameworks**: Spring Boot `4.2.1` e Spring AI `2.1.1` (BOM oficial)
 - **Web e validação**: Spring Web MVC (`spring-boot-starter-webmvc`) e Bean Validation (`spring-boot-starter-validation`)
-- **IA**: `spring-ai-starter-model-openai` (`ChatClient`, transcrição Whisper e síntese de voz TTS)
+- **IA**: `spring-ai-starter-model-openai` (`ChatClient`, Tool Calling com `@Tool`/`@ToolParam`, transcrição Whisper e síntese de voz TTS)
 - **Persistência**: Spring Data JPA (`spring-boot-starter-data-jpa`), PostgreSQL (runtime via Docker Compose) e H2 em memória (apenas nos testes automatizados)
 - **Segurança**: Spring Security (`spring-boot-starter-security`) + autenticação stateless com **JWT** (`io.jsonwebtoken:jjwt-api`, `jjwt-impl`, `jjwt-jackson` `0.12.6`) e `BCryptPasswordEncoder`
 - **Documentação da API**: Springdoc OpenAPI / Swagger UI (`3.3.0`) com esquema `bearerAuth`
@@ -154,7 +158,7 @@ Com a aplicação em execução:
 
 ### 5.1 Autenticação (`/api/v1/auth` → JWT)
 
-Os endpoints `/api/v1/workouts/**` e `/api/v1/assistant/**` exigem um token JWT válido com role `WORKOUT` ou `ADMIN` (novos usuários cadastrados em `/register` recebem a role `USER` por padrão).
+Novos usuários cadastrados em `POST /api/v1/auth/register` recebem automaticamente a role **`WORKOUT`**, permitindo acessar imediatamente `/api/v1/workouts/**` e `/api/v1/assistant/**` após o login (sem promoção manual no banco). A role `ADMIN` continua reservada para alteração de roles e endpoints administrativos (`/api/v1/auth/users/{id}/role` e `/api/v1/measurements/**`).
 
 1. **Cadastrar usuário**:
 
@@ -164,16 +168,17 @@ curl -X POST http://localhost:8080/api/v1/auth/register \
   -d '{"username":"atleta","password":"<sua-senha>"}'
 ```
 
-2. **Promover o usuário para `WORKOUT` ou `ADMIN`** (usando um token de usuário `ADMIN` existente ou ajuste pontual no banco local de estudo):
+Resposta esperada (`201 Created`):
 
-```bash
-curl -X PATCH http://localhost:8080/api/v1/auth/users/{id}/role \
-  -H "Authorization: Bearer <token-admin>" \
-  -H "Content-Type: application/json" \
-  -d '{"role":"WORKOUT"}'
+```json
+{
+  "id": "<uuid>",
+  "username": "atleta",
+  "role": "WORKOUT"
+}
 ```
 
-3. **Realizar login e copiar o campo `token`**:
+2. **Realizar login e copiar o campo `token`**:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/auth/login \
@@ -200,22 +205,49 @@ Resposta esperada (`200 OK`):
 
 ### 5.3 Endpoints do assistente
 
-| Método | Endpoint | Content-Type / Retorno | Role exigida |
+| Método | Endpoint | Entrada / Retorno | Role exigida |
 | --- | --- | --- | --- |
+| `POST` | `/api/v1/assistant/voice` | `multipart/form-data` (`audio` obrigatório, `language` opcional padrão `pt`, `audioResponse` opcional padrão `false`) → JSON (`transcript`, `reply`) ou `audio/mpeg` | `WORKOUT` ou `ADMIN` |
 | `POST` | `/api/v1/assistant/chat` | `application/json` → `{"reply": "..."}` | `WORKOUT` ou `ADMIN` |
-| `POST` | `/api/v1/assistant/transcribe` | `multipart/form-data` (campo `audio`, query opcional `language`, padrão `pt`) → `{"reply": "..."}` | `WORKOUT` ou `ADMIN` |
+| `POST` | `/api/v1/assistant/transcribe` | `multipart/form-data` (`audio`, `language` opcional padrão `pt`) → `{"reply": "..."}` | `WORKOUT` ou `ADMIN` |
 | `POST` | `/api/v1/assistant/speech` | `application/json` → `audio/mpeg` (`inline; filename="reply.mp3"`) | `WORKOUT` ou `ADMIN` |
 
-**Chat:**
+**Comando de voz integrado (retorno em JSON):**
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/assistant/voice?language=pt&audioResponse=false" \
+  -H "Authorization: Bearer <jwt>" \
+  -F "audio=@comando.webm"
+```
+
+Resposta esperada (`200 OK`):
+
+```json
+{
+  "transcript": "Crie um treino de força chamado Treino A para 2026-12-26",
+  "reply": "Sessão de treino criada com sucesso."
+}
+```
+
+**Comando de voz integrado (retorno em áudio MP3):**
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/assistant/voice?language=pt&audioResponse=true" \
+  -H "Authorization: Bearer <jwt>" \
+  -F "audio=@comando.webm" \
+  --output reply.mp3
+```
+
+**Chat direto:**
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/assistant/chat \
   -H "Authorization: Bearer <jwt>" \
   -H "Content-Type: application/json" \
-  -d '{"message":"Monte um resumo objetivo de como registrar meu treino de peito."}'
+  -d '{"message":"Liste minhas sessões de treino cadastradas."}'
 ```
 
-**Transcrição de áudio (Whisper):**
+**Transcrição isolada (Whisper):**
 
 ```bash
 curl -X POST "http://localhost:8080/api/v1/assistant/transcribe?language=pt" \
@@ -223,7 +255,7 @@ curl -X POST "http://localhost:8080/api/v1/assistant/transcribe?language=pt" \
   -F "audio=@comando.webm"
 ```
 
-**Síntese de voz (TTS):**
+**Síntese de voz isolada (TTS):**
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/assistant/speech \
@@ -247,7 +279,7 @@ curl -X POST http://localhost:8080/api/v1/assistant/speech \
 
 ### 5.5 Testes automatizados
 
-Os testes utilizam H2 em memória e substituem as portas do assistente com **Mockito / `@MockitoBean`**, portanto **não precisam de chave real nem fazem chamadas à API da OpenAI** (um placeholder exclusivo de teste está em `src/test/resources/application.properties`):
+Os testes automatizados utilizam H2 em memória e **mocks** (`Mockito` e `@MockitoBean`) nas portas do assistente (`AssistantChatPort`, `AudioTranscriptionPort`, `SpeechSynthesisPort`). Portanto, **não dependem de chave real da OpenAI e não fazem chamadas externas** (há apenas um placeholder exclusivo de teste em `src/test/resources/application.properties`). A execução real com a API da OpenAI deve ser validada manualmente com uma `OPENAI_API_KEY` válida.
 
 **Windows (PowerShell):**
 
@@ -261,32 +293,32 @@ Os testes utilizam H2 em memória e substituem as portas do assistente com **Moc
 ./gradlew test
 ```
 
-A suíte atual executa **51 testes** (0 falhas), cobrindo:
+Resultado da última execução completa da suíte (`.\gradlew.bat test`): **79 testes executados, 0 falhas, 0 erros, 0 ignorados**, cobrindo:
 
-- **`assistant`**: `AssistantChatServiceTest`, `AudioTranscriptionServiceTest`, `SpeechSynthesisServiceTest` e `AssistantControllerIntegrationTest` (contratos HTTP, validação e controle de acesso por role).
-- **`auth`**: `AuthSecurityIntegrationTest` (registro, login, credenciais inválidas, JWT ausente/inválido e RBAC).
-- **`workouts`**: testes unitários de domínio (`WorkoutSessionTest`, `BodyMeasurementTest`, `VolumeCalculationStrategyTest`), `WorkoutFacadeTest` e `WorkoutApiIntegrationTest`.
-- **Contexto Spring**: `MetaflowApplicationTests`.
+- **`assistant`**:
+  - `AssistantAiConfigTest` (1) — registro do system prompt e de `WorkoutAssistantTools` no `ChatClient.Builder`.
+  - `WorkoutAssistantToolsTest` (16) — listagem, criação válida e rejeição de título/tipo/data inválidos sem persistir.
+  - `AssistantChatServiceTest` (5), `AudioTranscriptionServiceTest` (3), `SpeechSynthesisServiceTest` (5).
+  - `AssistantVoiceServiceTest` (7) — fluxo `/voice` com e sem resposta em áudio, rejeição de transcrição vazia e áudio nulo.
+  - `AssistantControllerIntegrationTest` (10) — `/chat`, `/transcribe`, `/speech`, `/voice` (JSON, `audio/mpeg`, áudio ausente/vazio, transcrição vazia) e controle de acesso por role.
+- **`auth`**: `AuthSecurityIntegrationTest` (3) — cadastro nascendo com role `WORKOUT`, acesso imediato a `/api/v1/workouts`, bloqueio em rotas `ADMIN`, login, credenciais inválidas, JWT ausente/inválido e RBAC.
+- **`workouts`**: `WorkoutSessionTest` (8), `BodyMeasurementTest` (5), `VolumeCalculationStrategyTest` (4), `WorkoutFacadeTest` (9) e `WorkoutApiIntegrationTest` (2).
+- **Contexto Spring**: `MetaflowApplicationTests` (1).
 
 ---
 
-## 6. Aprendizados e evidências
+## 6. Aprendizados e escopo
 
 ### Principais aprendizados
 
-- **Isolamento com Ports & Adapters na integração com IA**: manter `AssistantChatPort`, `AudioTranscriptionPort` e `SpeechSynthesisPort` na camada de domínio desacoplou os serviços da SDK da OpenAI e permitiu testar toda a camada web e de aplicação sem custo ou dependência de rede.
-- **Spring AI 2.1.1 + Spring Boot 4.2.1**: configuração unificada de `ChatClient`, transcrição (Whisper) e síntese de voz (TTS) via `application.properties`, além da definição de ferramentas com `@Tool` sobre casos de uso existentes (`WorkoutFacade`).
-- **Segurança e boas práticas de configuração**: proteção de rotas com Spring Security stateless + JWT, documentação Bearer no Swagger UI e gestão de credenciais exclusivamente por variáveis de ambiente (`JWT_SECRET`, `OPENAI_API_KEY`).
+- **Tool Calling real com Spring AI**: vincular `WorkoutAssistantTools` via `.defaultTools(...)` no `ChatClient`, usando DTOs de resumo simples (`WorkoutSessionSummary`), descrições claras em `@Tool`/`@ToolParam` e validação explícita antes de chamar a `WorkoutFacade`.
+- **Orquestração de fluxo de voz**: conectar transcrição (Whisper), chat com ferramentas e síntese de voz (TTS) em um único serviço (`AssistantVoiceService`) sem acoplar o controller à SDK da OpenAI nem duplicar chamadas.
+- **Isolamento com Ports & Adapters**: manter `AssistantChatPort`, `AudioTranscriptionPort` e `SpeechSynthesisPort` na camada de domínio desacoplou a lógica de aplicação da infraestrutura externa e viabilizou testes rápidos com mocks.
+- **Segurança e boas práticas de configuração**: proteção de rotas com Spring Security stateless + JWT, primeiro acesso funcional com role `WORKOUT`, `ADMIN` restrito a operações administrativas e credenciais gerenciadas apenas por variáveis de ambiente (`JWT_SECRET`, `OPENAI_API_KEY`).
 
-### Evidências (prints de execução)
+### Limitações conhecidas e escopo
 
-Espaço reservado para anexar as capturas das requisições e respostas reais após a validação no Swagger UI / cliente HTTP:
-
-- **Login JWT (`POST /api/v1/auth/login`)**: `docs/evidence/auth-login.png` *(adicionar captura)*
-- **Chat (`POST /api/v1/assistant/chat`)**: `docs/evidence/assistant-chat.png` *(adicionar captura)*
-- **Transcrição (`POST /api/v1/assistant/transcribe`)**: `docs/evidence/assistant-transcribe.png` *(adicionar captura)*
-- **Síntese de voz (`POST /api/v1/assistant/speech`)**: `docs/evidence/assistant-speech.png` *(adicionar captura)*
-
-### Escopo desta entrega
-
-A separação do módulo `workouts` em dois contextos independentes (`workouts` e `bodymeasurements`) **não faz parte desta entrega** e poderá ser realizada em uma evolução futura.
+- As validações automatizadas de IA nesta branch usam **mocks**; testes fim a fim contra a API real da OpenAI dependem da configuração local de `OPENAI_API_KEY`.
+- As ferramentas do assistente cobrem listagem e criação de sessões de treino (`listSessions` e `createWorkoutSession`); adição de exercícios e registro de medidas por voz não fazem parte desta entrega.
+- Os dados de treino ainda não são isolados por usuário autenticado (escopo de estudo).
+- A separação do módulo `workouts` em dois contextos independentes (`workouts` e `bodymeasurements`) **não faz parte desta entrega**.

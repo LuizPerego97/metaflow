@@ -170,6 +170,106 @@ class AssistantControllerIntegrationTest {
     }
 
     @Test
+    void voiceShouldReturnTranscriptAndReplyAsJsonByDefault() throws Exception {
+        MockMultipartFile audioFile = new MockMultipartFile(
+                "audio",
+                "comando.webm",
+                "audio/webm",
+                new byte[]{1, 2, 3, 4}
+        );
+        when(audioTranscriptionPort.transcribe(any(InputStream.class), eq("comando.webm"), eq("pt")))
+                .thenReturn("Liste meus treinos");
+        when(assistantChatPort.chat("Liste meus treinos"))
+                .thenReturn("Você possui 1 sessão de hipertrofia.");
+
+        mockMvc.perform(multipart("/api/v1/assistant/voice")
+                        .file(audioFile)
+                        .with(workoutUser()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.transcript").value("Liste meus treinos"))
+                .andExpect(jsonPath("$.reply").value("Você possui 1 sessão de hipertrofia."));
+
+        verify(audioTranscriptionPort).transcribe(any(InputStream.class), eq("comando.webm"), eq("pt"));
+        verify(assistantChatPort).chat("Liste meus treinos");
+        verifyNoInteractions(speechSynthesisPort);
+    }
+
+    @Test
+    void voiceWithAudioResponseTrueShouldReturnMpegAudio() throws Exception {
+        MockMultipartFile audioFile = new MockMultipartFile(
+                "audio",
+                "criar.mp3",
+                "audio/mpeg",
+                new byte[]{7, 8, 9}
+        );
+        byte[] fakeMp3 = new byte[]{0x49, 0x44, 0x33, 0x02};
+        when(audioTranscriptionPort.transcribe(any(InputStream.class), eq("criar.mp3"), eq("en")))
+                .thenReturn("Create a strength workout for 2026-12-26");
+        when(assistantChatPort.chat("Create a strength workout for 2026-12-26"))
+                .thenReturn("Created Strength session.");
+        when(speechSynthesisPort.synthesize("Created Strength session."))
+                .thenReturn(fakeMp3);
+
+        mockMvc.perform(multipart("/api/v1/assistant/voice")
+                        .file(audioFile)
+                        .param("language", "en")
+                        .param("audioResponse", "true")
+                        .with(adminUser()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("audio/mpeg"))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"reply.mp3\""))
+                .andExpect(content().bytes(fakeMp3));
+
+        verify(audioTranscriptionPort).transcribe(any(InputStream.class), eq("criar.mp3"), eq("en"));
+        verify(assistantChatPort).chat("Create a strength workout for 2026-12-26");
+        verify(speechSynthesisPort).synthesize("Created Strength session.");
+    }
+
+    @Test
+    void voiceShouldRejectMissingOrEmptyAudioWithoutCallingAiPorts() throws Exception {
+        mockMvc.perform(multipart("/api/v1/assistant/voice")
+                        .with(workoutUser()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid request"));
+
+        MockMultipartFile emptyAudio = new MockMultipartFile(
+                "audio",
+                "empty.webm",
+                "audio/webm",
+                new byte[0]
+        );
+        mockMvc.perform(multipart("/api/v1/assistant/voice")
+                        .file(emptyAudio)
+                        .with(workoutUser()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid request"));
+
+        verifyNoInteractions(audioTranscriptionPort, assistantChatPort, speechSynthesisPort);
+    }
+
+    @Test
+    void voiceShouldRejectEmptyTranscriptWithoutCallingChatOrSpeech() throws Exception {
+        MockMultipartFile audioFile = new MockMultipartFile(
+                "audio",
+                "silencio.webm",
+                "audio/webm",
+                new byte[]{1, 2, 3}
+        );
+        when(audioTranscriptionPort.transcribe(any(InputStream.class), eq("silencio.webm"), eq("pt")))
+                .thenReturn("   ");
+
+        mockMvc.perform(multipart("/api/v1/assistant/voice")
+                        .file(audioFile)
+                        .with(workoutUser()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid request"));
+
+        verify(audioTranscriptionPort).transcribe(any(InputStream.class), eq("silencio.webm"), eq("pt"));
+        verifyNoInteractions(assistantChatPort, speechSynthesisPort);
+    }
+
+    @Test
     void assistantEndpointsShouldEnforceWorkoutAndAdminRoles() throws Exception {
         mockMvc.perform(post("/api/v1/assistant/chat")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -208,6 +308,11 @@ class AssistantControllerIntegrationTest {
         );
 
         mockMvc.perform(multipart("/api/v1/assistant/transcribe")
+                        .file(audioFile)
+                        .with(basicUser()))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(multipart("/api/v1/assistant/voice")
                         .file(audioFile)
                         .with(basicUser()))
                 .andExpect(status().isForbidden());

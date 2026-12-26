@@ -1,8 +1,11 @@
 package com.perego.metaflow.assistant.api;
 
 import com.perego.metaflow.assistant.application.AssistantChatService;
+import com.perego.metaflow.assistant.application.AssistantVoiceService;
+import com.perego.metaflow.assistant.application.AssistantVoiceService.VoiceCommandResult;
 import com.perego.metaflow.assistant.application.AudioTranscriptionService;
 import com.perego.metaflow.assistant.application.SpeechSynthesisService;
+import com.perego.metaflow.shared.exception.InvalidRequestException;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -24,15 +27,18 @@ public class AssistantController {
     private final AssistantChatService chatService;
     private final AudioTranscriptionService transcriptionService;
     private final SpeechSynthesisService speechService;
+    private final AssistantVoiceService voiceService;
 
     public AssistantController(
             AssistantChatService chatService,
             AudioTranscriptionService transcriptionService,
-            SpeechSynthesisService speechService
+            SpeechSynthesisService speechService,
+            AssistantVoiceService voiceService
     ) {
         this.chatService = chatService;
         this.transcriptionService = transcriptionService;
         this.speechService = speechService;
+        this.voiceService = voiceService;
     }
 
     @PostMapping("/chat")
@@ -61,5 +67,32 @@ public class AssistantController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"reply.mp3\"")
                 .contentType(MediaType.valueOf("audio/mpeg"))
                 .body(audio);
+    }
+
+    @PostMapping(value = "/voice", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> voice(
+            @RequestPart(value = "audio", required = false) MultipartFile audio,
+            @RequestParam(value = "language", required = false) String language,
+            @RequestParam(value = "audioResponse", defaultValue = "false") boolean audioResponse
+    ) throws IOException {
+        if (audio == null || audio.isEmpty()) {
+            throw new InvalidRequestException("O arquivo de áudio é obrigatório e não pode estar vazio.");
+        }
+
+        VoiceCommandResult result = voiceService.process(
+                audio.getInputStream(),
+                audio.getOriginalFilename(),
+                language,
+                audioResponse
+        );
+
+        if (audioResponse) {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"reply.mp3\"")
+                    .contentType(MediaType.valueOf("audio/mpeg"))
+                    .body(result.audio());
+        }
+
+        return ResponseEntity.ok(new AssistantVoiceResponse(result.transcript(), result.reply()));
     }
 }

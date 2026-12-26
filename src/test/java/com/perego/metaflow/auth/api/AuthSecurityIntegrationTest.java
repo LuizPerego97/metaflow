@@ -46,7 +46,7 @@ class AuthSecurityIntegrationTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value("alice"))
-                .andExpect(jsonPath("$.role").value("USER"));
+                .andExpect(jsonPath("$.role").value("WORKOUT"));
 
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -59,7 +59,7 @@ class AuthSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.title").value("Unauthorized"));
 
-        mockMvc.perform(post("/api/v1/auth/login")
+        String loginResponse = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -70,7 +70,21 @@ class AuthSecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.expiresInMs").value(86400000));
+                .andExpect(jsonPath("$.expiresInMs").value(86400000))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String aliceToken = JsonPath.read(loginResponse, "$.token");
+
+        // Newly registered WORKOUT user can access workouts immediately, but not ADMIN-only endpoints
+        mockMvc.perform(get("/api/v1/workouts")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + aliceToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/measurements")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + aliceToken))
+                .andExpect(status().isForbidden());
     }
 
     @Test

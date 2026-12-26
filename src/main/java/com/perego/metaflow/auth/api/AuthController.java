@@ -56,7 +56,7 @@ public class AuthController {
         }
 
         String encodedPassword = passwordEncoder.encode(request.password());
-        UserEntity user = new UserEntity(request.username(), encodedPassword, Role.USER);
+        UserEntity user = new UserEntity(request.username(), encodedPassword, Role.WORKOUT);
         UserEntity saved = userRepository.save(user);
 
         return ResponseEntity.status(HttpStatus.CREATED)
