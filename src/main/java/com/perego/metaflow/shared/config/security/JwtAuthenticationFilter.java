@@ -1,5 +1,6 @@
 package com.perego.metaflow.shared.config.security;
 
+
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -12,6 +13,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 import java.io.IOException;
 
@@ -60,8 +62,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 }
             }
-        } catch (JwtException | IllegalArgumentException ex) {
-            // Token inválido ou expirado: segue sem autenticar (Spring Security devolverá 401/403)
+        } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
+            // Token inválido, expirado ou usuário inexistente: segue sem autenticar
         }
 
         filterChain.doFilter(request, response);

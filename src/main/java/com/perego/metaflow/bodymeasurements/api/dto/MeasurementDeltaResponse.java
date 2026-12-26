@@ -1,6 +1,6 @@
-package com.perego.metaflow.workouts.api.dto;
+package com.perego.metaflow.bodymeasurements.api.dto;
 
-import com.perego.metaflow.workouts.domain.model.MeasurementDelta;
+import com.perego.metaflow.bodymeasurements.domain.model.MeasurementDelta;
 
 import java.math.BigDecimal;
 

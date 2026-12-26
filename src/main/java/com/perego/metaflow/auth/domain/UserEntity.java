@@ -1,12 +1,16 @@
 package com.perego.metaflow.auth.domain;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -16,7 +20,10 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.time.Instant;
 import java.util.Collection;
-import java.util.List;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -39,22 +46,26 @@ public class UserEntity implements UserDetails {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private Role role = Role.USER;
+    @Column(name = "role", nullable = false)
+    private Set<Role> roles = EnumSet.noneOf(Role.class);
 
     protected UserEntity() {
     }
 
-    public UserEntity(String username, String password, Role role) {
+    public UserEntity(String username, String password, Collection<Role> roles) {
         this.username = username;
         this.password = password;
-        this.role = (role != null) ? role : Role.USER;
+        this.roles = copyRoles(roles);
     }
 
     @PrePersist
     protected void onCreate() {
-        this.createdAt = Instant.now();
+        Instant now = Instant.now();
+        this.createdAt = now;
+        this.updatedAt = now;
     }
 
     @PreUpdate
@@ -66,8 +77,8 @@ public class UserEntity implements UserDetails {
         return id;
     }
 
-    public Role getRole() {
-        return role;
+    public Set<Role> getRoles() {
+        return Collections.unmodifiableSet(EnumSet.copyOf(roles));
     }
 
     public Instant getCreatedAt() {
@@ -80,7 +91,9 @@ public class UserEntity implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+        return roles.stream()
+                .map(role -> new SimpleGrantedAuthority("ROLE_" + role.name()))
+                .toList();
     }
 
     @Override
@@ -93,10 +106,14 @@ public class UserEntity implements UserDetails {
         return username;
     }
 
-    public void changeRole(Role newRole) {
-        if (newRole == null) {
-            throw new IllegalArgumentException("Role cannot be null");
+    public void changeRoles(Collection<Role> newRoles) {
+        this.roles = copyRoles(newRoles);
+    }
+
+    private static Set<Role> copyRoles(Collection<Role> roles) {
+        if (roles == null || roles.isEmpty() || roles.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Roles cannot be null or empty");
         }
-        this.role = newRole;
+        return EnumSet.copyOf(roles);
     }
 }

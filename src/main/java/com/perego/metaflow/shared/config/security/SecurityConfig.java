@@ -39,6 +39,8 @@ public class SecurityConfig {
                                 "/error"
                         ).permitAll()
                         .requestMatchers("/api/v1/workouts/**").hasAnyRole("WORKOUT", "ADMIN")
+                        .requestMatchers("/api/v1/measurements/**").hasAnyRole("BODY_MEASUREMENT", "ADMIN")
+                        .requestMatchers("/api/v1/auth/users/**").hasRole("ADMIN")
                         .anyRequest().hasRole("ADMIN")
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

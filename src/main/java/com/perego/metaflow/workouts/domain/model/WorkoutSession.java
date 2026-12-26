@@ -1,5 +1,7 @@
 package com.perego.metaflow.workouts.domain.model;
 
+import com.perego.metaflow.shared.domain.DomainException;
+import com.perego.metaflow.shared.domain.DomainPreconditions;
 import com.perego.metaflow.workouts.domain.strategy.VolumeCalculationStrategy;
 
 import java.math.BigDecimal;

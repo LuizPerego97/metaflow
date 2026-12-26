@@ -24,7 +24,20 @@ public class JwtService {
             @Value("${security.jwt.secret}") String secret,
             @Value("${security.jwt.expiration-ms}") long expirationMs
     ) {
-        this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("security.jwt.secret must be configured");
+        }
+
+        byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (secretBytes.length < 32) {
+            throw new IllegalStateException("security.jwt.secret must have at least 32 bytes");
+        }
+
+        if (expirationMs <= 0) {
+            throw new IllegalStateException("security.jwt.expiration-ms must be greater than zero");
+        }
+
+        this.signingKey = Keys.hmacShaKeyFor(secretBytes);
         this.expirationMs = expirationMs;
     }
 
@@ -51,9 +64,9 @@ public class JwtService {
 
     public boolean isTokenValid(String token, UserDetails userDetails) {
         try {
-            String username = extractUsername(token);
-            Date expiration = parseClaims(token).getExpiration();
-            return username.equals(userDetails.getUsername()) && expiration.after(new Date());
+            Claims claims = parseClaims(token);
+            return claims.getSubject() != null
+                    && claims.getSubject().equals(userDetails.getUsername());
         } catch (JwtException | IllegalArgumentException ex) {
             return false;
         }

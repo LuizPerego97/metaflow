@@ -1,6 +1,6 @@
-package com.perego.metaflow.workouts.infrastructure.persistence.repository;
+package com.perego.metaflow.bodymeasurements.infrastructure.persistence.repository;
 
-import com.perego.metaflow.workouts.infrastructure.persistence.entity.BodyMeasurementJpaEntity;
+import com.perego.metaflow.bodymeasurements.infrastructure.persistence.entity.BodyMeasurementJpaEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.LocalDate;

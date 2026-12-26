@@ -1,15 +1,10 @@
 package com.perego.metaflow.workouts.application;
 
-import com.perego.metaflow.shared.exception.ConflictException;
-import com.perego.metaflow.shared.exception.InvalidRequestException;
 import com.perego.metaflow.shared.exception.ResourceNotFoundException;
-import com.perego.metaflow.workouts.domain.model.BodyMeasurement;
-import com.perego.metaflow.workouts.domain.model.DomainException;
 import com.perego.metaflow.workouts.domain.model.ExerciseEntry;
 import com.perego.metaflow.workouts.domain.model.MuscleGroup;
 import com.perego.metaflow.workouts.domain.model.WorkoutSession;
 import com.perego.metaflow.workouts.domain.model.WorkoutType;
-import com.perego.metaflow.workouts.domain.repository.BodyMeasurementRepository;
 import com.perego.metaflow.workouts.domain.repository.WorkoutSessionRepository;
 import com.perego.metaflow.workouts.domain.strategy.VolumeCalculationStrategy;
 import org.springframework.stereotype.Service;
@@ -23,8 +18,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Application Facade coordinating workout session lifecycle, strategy dispatch,
- * body measurement registration, and evolution summary computation.
+ * Application Facade coordinating workout session lifecycle and strategy dispatch.
  *
  * <p>Business rules and invariants remain inside the pure domain layer; this class
  * focuses strictly on transaction boundaries, repository orchestration, and strategy lookup.</p>
@@ -33,16 +27,13 @@ import java.util.UUID;
 public class WorkoutFacade {
 
     private final WorkoutSessionRepository workoutSessionRepository;
-    private final BodyMeasurementRepository bodyMeasurementRepository;
     private final Map<WorkoutType, VolumeCalculationStrategy> strategiesByType;
 
     public WorkoutFacade(
             WorkoutSessionRepository workoutSessionRepository,
-            BodyMeasurementRepository bodyMeasurementRepository,
             List<VolumeCalculationStrategy> strategies
     ) {
         this.workoutSessionRepository = Objects.requireNonNull(workoutSessionRepository, "workoutSessionRepository");
-        this.bodyMeasurementRepository = Objects.requireNonNull(bodyMeasurementRepository, "bodyMeasurementRepository");
         this.strategiesByType = indexStrategies(strategies);
     }
 
@@ -73,77 +64,6 @@ public class WorkoutFacade {
             return workoutSessionRepository.findAll();
         }
         return workoutSessionRepository.findByFilters(workoutType, muscleGroup);
-    }
-
-    @Transactional
-    public BodyMeasurement recordBodyMeasurement(RecordMeasurementCommand command) {
-        Objects.requireNonNull(command, "command");
-        BodyMeasurement measurement = BodyMeasurement.record(
-                command.recordedAt(),
-                command.weightKg(),
-                command.heightMeters(),
-                command.waistCm(),
-                command.chestCm(),
-                command.armCm(),
-                command.thighCm(),
-                command.bodyFatPercentage(),
-                command.notes()
-        );
-
-        boolean duplicateExists = bodyMeasurementRepository.findByRecordedAt(measurement.getRecordedAt()).stream()
-                .anyMatch(existing -> existing.hasSameValuesAs(measurement));
-        if (duplicateExists) {
-            throw new ConflictException("An identical body measurement already exists.");
-        }
-
-        return bodyMeasurementRepository.save(measurement);
-    }
-
-    @Transactional(readOnly = true)
-    public List<BodyMeasurement> listBodyMeasurements() {
-        return bodyMeasurementRepository.findAllOrderByRecordedAtAsc();
-    }
-
-    @Transactional(readOnly = true)
-    public EvolutionSummary getEvolutionSummary(LocalDate from, LocalDate to) {
-        boolean hasPeriod = from != null || to != null;
-        if (hasPeriod) {
-            if (from == null || to == null) {
-                throw new InvalidRequestException("Both 'from' and 'to' parameters must be provided together.");
-            }
-            if (from.isAfter(to)) {
-                throw new InvalidRequestException("The 'from' date must not be after the 'to' date.");
-            }
-
-            List<BodyMeasurement> periodMeasurements =
-                    bodyMeasurementRepository.findByRecordedAtBetweenOrderByRecordedAtAsc(from, to);
-            if (periodMeasurements.size() < 2) {
-                throw new DomainException(
-                        "At least two body measurements are required in the selected period to calculate evolution."
-                );
-            }
-
-            BodyMeasurement start = periodMeasurements.getFirst();
-            BodyMeasurement end = periodMeasurements.getLast();
-            return new EvolutionSummary(from, to, start, end, end.compareWith(start));
-        }
-
-        List<BodyMeasurement> history = bodyMeasurementRepository.findAllOrderByRecordedAtAsc();
-        if (history.size() < 2) {
-            throw new DomainException(
-                    "At least two body measurements are required to calculate evolution."
-            );
-        }
-
-        BodyMeasurement start = history.get(history.size() - 2);
-        BodyMeasurement end = history.getLast();
-        return new EvolutionSummary(
-                start.getRecordedAt(),
-                end.getRecordedAt(),
-                start,
-                end,
-                end.compareWith(start)
-        );
     }
 
     private WorkoutSession findSessionOrThrow(UUID sessionId) {

@@ -14,6 +14,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Set;
+
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -46,7 +50,8 @@ class AuthSecurityIntegrationTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value("alice"))
-                .andExpect(jsonPath("$.role").value("USER"));
+                .andExpect(jsonPath("$.roles", hasSize(2)))
+                .andExpect(jsonPath("$.roles", containsInAnyOrder("WORKOUT", "BODY_MEASUREMENT")));
 
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -59,7 +64,7 @@ class AuthSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.title").value("Unauthorized"));
 
-        mockMvc.perform(post("/api/v1/auth/login")
+        String loginResponse = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -70,7 +75,21 @@ class AuthSecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.expiresInMs").value(86400000));
+                .andExpect(jsonPath("$.expiresInMs").value(86400000))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String aliceToken = JsonPath.read(loginResponse, "$.token");
+
+        // Newly registered user has WORKOUT and BODY_MEASUREMENT access
+        mockMvc.perform(get("/api/v1/workouts")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + aliceToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/measurements")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + aliceToken))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -88,35 +107,37 @@ class AuthSecurityIntegrationTest {
     }
 
     @Test
-    void roleBasedAuthorizationShouldEnforceUserWorkoutAndAdminAccess() throws Exception {
-        UserEntity basicUser = createUser("basic_user", "password123", Role.USER);
-        createUser("workout_user", "password123", Role.WORKOUT);
-        createUser("admin_user", "password123", Role.ADMIN);
+    void roleBasedAuthorizationShouldEnforceWorkoutBodyMeasurementAndAdminAccess() throws Exception {
+        UserEntity regularUser = createUser("regular_user", "password123", Set.of(Role.WORKOUT, Role.BODY_MEASUREMENT));
+        createUser("workout_user", "password123", Set.of(Role.WORKOUT));
+        createUser("measurement_user", "password123", Set.of(Role.BODY_MEASUREMENT));
+        createUser("admin_user", "password123", Set.of(Role.ADMIN));
 
-        String userToken = loginAndGetToken("basic_user", "password123");
+        String regularToken = loginAndGetToken("regular_user", "password123");
         String workoutToken = loginAndGetToken("workout_user", "password123");
+        String measurementToken = loginAndGetToken("measurement_user", "password123");
         String adminToken = loginAndGetToken("admin_user", "password123");
 
-        // USER cannot access workouts, measurements, or admin role updates
+        // Regular user (WORKOUT + BODY_MEASUREMENT) can access workouts and measurements, but not role updates
         mockMvc.perform(get("/api/v1/workouts")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken))
-                .andExpect(status().isForbidden());
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + regularToken))
+                .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/measurements")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken))
-                .andExpect(status().isForbidden());
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + regularToken))
+                .andExpect(status().isOk());
 
-        mockMvc.perform(patch("/api/v1/auth/users/{id}/role", basicUser.getId())
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)
+        mockMvc.perform(patch("/api/v1/auth/users/{id}/roles", regularUser.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + regularToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "role": "ADMIN"
+                                  "roles": ["ADMIN"]
                                 }
                                 """))
                 .andExpect(status().isForbidden());
 
-        // WORKOUT can access workouts, but not measurements or role updates
+        // WORKOUT-only user can access workouts, but receives 403 on measurements and role updates
         mockMvc.perform(get("/api/v1/workouts")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + workoutToken))
                 .andExpect(status().isOk());
@@ -125,12 +146,31 @@ class AuthSecurityIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + workoutToken))
                 .andExpect(status().isForbidden());
 
-        mockMvc.perform(patch("/api/v1/auth/users/{id}/role", basicUser.getId())
+        mockMvc.perform(patch("/api/v1/auth/users/{id}/roles", regularUser.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + workoutToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "role": "WORKOUT"
+                                  "roles": ["WORKOUT", "BODY_MEASUREMENT"]
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+
+        // BODY_MEASUREMENT-only user can access measurements, but receives 403 on workouts and role updates
+        mockMvc.perform(get("/api/v1/measurements")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + measurementToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/workouts")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + measurementToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/v1/auth/users/{id}/roles", regularUser.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + measurementToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "roles": ["WORKOUT", "BODY_MEASUREMENT"]
                                 }
                                 """))
                 .andExpect(status().isForbidden());
@@ -144,20 +184,21 @@ class AuthSecurityIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(patch("/api/v1/auth/users/{id}/role", basicUser.getId())
+        mockMvc.perform(patch("/api/v1/auth/users/{id}/roles", regularUser.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "role": "WORKOUT"
+                                  "roles": ["WORKOUT"]
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("WORKOUT"));
+                .andExpect(jsonPath("$.roles", hasSize(1)))
+                .andExpect(jsonPath("$.roles", containsInAnyOrder("WORKOUT")));
     }
 
-    private UserEntity createUser(String username, String rawPassword, Role role) {
-        return userRepository.save(new UserEntity(username, passwordEncoder.encode(rawPassword), role));
+    private UserEntity createUser(String username, String rawPassword, Set<Role> roles) {
+        return userRepository.save(new UserEntity(username, passwordEncoder.encode(rawPassword), roles));
     }
 
     private String loginAndGetToken(String username, String password) throws Exception {

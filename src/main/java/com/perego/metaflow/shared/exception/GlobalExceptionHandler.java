@@ -1,6 +1,6 @@
 package com.perego.metaflow.shared.exception;
 
-import com.perego.metaflow.workouts.domain.model.DomainException;
+import com.perego.metaflow.shared.domain.DomainException;
 import io.jsonwebtoken.JwtException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;

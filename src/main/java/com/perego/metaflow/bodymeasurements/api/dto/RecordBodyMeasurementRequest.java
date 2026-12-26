@@ -1,6 +1,6 @@
-package com.perego.metaflow.workouts.api.dto;
+package com.perego.metaflow.bodymeasurements.api.dto;
 
-import com.perego.metaflow.workouts.application.RecordMeasurementCommand;
+import com.perego.metaflow.bodymeasurements.application.RecordMeasurementCommand;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;

@@ -1,5 +1,6 @@
-package com.perego.metaflow.workouts.domain.model;
+package com.perego.metaflow.bodymeasurements.domain.model;
 
+import com.perego.metaflow.shared.domain.DomainException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

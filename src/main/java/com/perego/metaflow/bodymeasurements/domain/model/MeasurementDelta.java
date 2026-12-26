@@ -1,4 +1,4 @@
-package com.perego.metaflow.workouts.domain.model;
+package com.perego.metaflow.bodymeasurements.domain.model;
 
 import java.math.BigDecimal;
 

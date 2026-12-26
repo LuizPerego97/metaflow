@@ -1,5 +1,6 @@
 package com.perego.metaflow.workouts.domain.model;
 
+import com.perego.metaflow.shared.domain.DomainException;
 import com.perego.metaflow.workouts.domain.strategy.CardioVolumeStrategy;
 import com.perego.metaflow.workouts.domain.strategy.HypertrophyVolumeStrategy;
 import org.junit.jupiter.api.Test;

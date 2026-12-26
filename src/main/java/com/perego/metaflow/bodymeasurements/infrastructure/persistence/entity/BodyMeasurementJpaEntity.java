@@ -1,4 +1,4 @@
-package com.perego.metaflow.workouts.infrastructure.persistence.entity;
+package com.perego.metaflow.bodymeasurements.infrastructure.persistence.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

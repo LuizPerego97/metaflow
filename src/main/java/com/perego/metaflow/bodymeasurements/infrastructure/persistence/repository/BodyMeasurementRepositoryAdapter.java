@@ -1,9 +1,9 @@
-package com.perego.metaflow.workouts.infrastructure.persistence.repository;
+package com.perego.metaflow.bodymeasurements.infrastructure.persistence.repository;
 
-import com.perego.metaflow.workouts.domain.model.BodyMeasurement;
-import com.perego.metaflow.workouts.domain.repository.BodyMeasurementRepository;
-import com.perego.metaflow.workouts.infrastructure.persistence.entity.BodyMeasurementJpaEntity;
-import com.perego.metaflow.workouts.infrastructure.persistence.mapper.BodyMeasurementMapper;
+import com.perego.metaflow.bodymeasurements.domain.model.BodyMeasurement;
+import com.perego.metaflow.bodymeasurements.domain.repository.BodyMeasurementRepository;
+import com.perego.metaflow.bodymeasurements.infrastructure.persistence.entity.BodyMeasurementJpaEntity;
+import com.perego.metaflow.bodymeasurements.infrastructure.persistence.mapper.BodyMeasurementMapper;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;

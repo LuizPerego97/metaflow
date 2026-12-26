@@ -1,6 +1,6 @@
 package com.perego.metaflow.workouts.domain.strategy;
 
-import com.perego.metaflow.workouts.domain.model.DomainException;
+import com.perego.metaflow.shared.domain.DomainException;
 import com.perego.metaflow.workouts.domain.model.ExerciseEntry;
 import com.perego.metaflow.workouts.domain.model.MuscleGroup;
 import com.perego.metaflow.workouts.domain.model.WorkoutSession;

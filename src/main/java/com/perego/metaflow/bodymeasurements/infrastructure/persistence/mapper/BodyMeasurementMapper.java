@@ -1,7 +1,7 @@
-package com.perego.metaflow.workouts.infrastructure.persistence.mapper;
+package com.perego.metaflow.bodymeasurements.infrastructure.persistence.mapper;
 
-import com.perego.metaflow.workouts.domain.model.BodyMeasurement;
-import com.perego.metaflow.workouts.infrastructure.persistence.entity.BodyMeasurementJpaEntity;
+import com.perego.metaflow.bodymeasurements.domain.model.BodyMeasurement;
+import com.perego.metaflow.bodymeasurements.infrastructure.persistence.entity.BodyMeasurementJpaEntity;
 import org.springframework.stereotype.Component;
 
 /**

@@ -1,11 +1,11 @@
-package com.perego.metaflow.workouts.api.controller;
+package com.perego.metaflow.bodymeasurements.api.controller;
 
-import com.perego.metaflow.workouts.api.dto.BodyMeasurementResponse;
-import com.perego.metaflow.workouts.api.dto.EvolutionSummaryResponse;
-import com.perego.metaflow.workouts.api.dto.RecordBodyMeasurementRequest;
-import com.perego.metaflow.workouts.application.EvolutionSummary;
-import com.perego.metaflow.workouts.application.WorkoutFacade;
-import com.perego.metaflow.workouts.domain.model.BodyMeasurement;
+import com.perego.metaflow.bodymeasurements.api.dto.BodyMeasurementResponse;
+import com.perego.metaflow.bodymeasurements.api.dto.EvolutionSummaryResponse;
+import com.perego.metaflow.bodymeasurements.api.dto.RecordBodyMeasurementRequest;
+import com.perego.metaflow.bodymeasurements.application.BodyMeasurementFacade;
+import com.perego.metaflow.bodymeasurements.application.EvolutionSummary;
+import com.perego.metaflow.bodymeasurements.domain.model.BodyMeasurement;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -32,10 +32,10 @@ import java.util.List;
 @Tag(name = "Body Measurements", description = "Body weight, anthropometric metrics, BMI, and evolution deltas")
 public class BodyMeasurementController {
 
-    private final WorkoutFacade workoutFacade;
+    private final BodyMeasurementFacade bodyMeasurementFacade;
 
-    public BodyMeasurementController(WorkoutFacade workoutFacade) {
-        this.workoutFacade = workoutFacade;
+    public BodyMeasurementController(BodyMeasurementFacade bodyMeasurementFacade) {
+        this.bodyMeasurementFacade = bodyMeasurementFacade;
     }
 
     @PostMapping
@@ -48,7 +48,7 @@ public class BodyMeasurementController {
     public ResponseEntity<BodyMeasurementResponse> recordMeasurement(
             @Valid @RequestBody RecordBodyMeasurementRequest request
     ) {
-        BodyMeasurement recorded = workoutFacade.recordBodyMeasurement(request.toCommand());
+        BodyMeasurement recorded = bodyMeasurementFacade.recordBodyMeasurement(request.toCommand());
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(recorded.getId())
@@ -60,7 +60,7 @@ public class BodyMeasurementController {
     @Operation(summary = "List all body measurements ordered by date ascending")
     @ApiResponse(responseCode = "200", description = "Body measurements returned")
     public ResponseEntity<List<BodyMeasurementResponse>> listMeasurements() {
-        List<BodyMeasurementResponse> response = workoutFacade.listBodyMeasurements().stream()
+        List<BodyMeasurementResponse> response = bodyMeasurementFacade.listBodyMeasurements().stream()
                 .map(BodyMeasurementResponse::from)
                 .toList();
         return ResponseEntity.ok(response);
@@ -81,7 +81,7 @@ public class BodyMeasurementController {
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to
     ) {
-        EvolutionSummary summary = workoutFacade.getEvolutionSummary(from, to);
+        EvolutionSummary summary = bodyMeasurementFacade.getEvolutionSummary(from, to);
         return ResponseEntity.ok(EvolutionSummaryResponse.from(summary));
     }
 }

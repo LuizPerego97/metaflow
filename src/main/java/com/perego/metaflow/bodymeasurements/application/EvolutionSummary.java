@@ -1,7 +1,7 @@
-package com.perego.metaflow.workouts.application;
+package com.perego.metaflow.bodymeasurements.application;
 
-import com.perego.metaflow.workouts.domain.model.BodyMeasurement;
-import com.perego.metaflow.workouts.domain.model.MeasurementDelta;
+import com.perego.metaflow.bodymeasurements.domain.model.BodyMeasurement;
+import com.perego.metaflow.bodymeasurements.domain.model.MeasurementDelta;
 
 import java.time.LocalDate;
 

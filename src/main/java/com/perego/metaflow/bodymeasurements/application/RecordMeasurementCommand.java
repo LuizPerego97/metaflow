@@ -1,10 +1,10 @@
-package com.perego.metaflow.workouts.application;
+package com.perego.metaflow.bodymeasurements.application;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * Input command for registering a new body measurement through {@link WorkoutFacade}.
+ * Input command for registering a new body measurement through {@link BodyMeasurementFacade}.
  */
 public record RecordMeasurementCommand(
         LocalDate recordedAt,

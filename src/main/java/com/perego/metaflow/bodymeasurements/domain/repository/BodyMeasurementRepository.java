@@ -1,6 +1,6 @@
-package com.perego.metaflow.workouts.domain.repository;
+package com.perego.metaflow.bodymeasurements.domain.repository;
 
-import com.perego.metaflow.workouts.domain.model.BodyMeasurement;
+import com.perego.metaflow.bodymeasurements.domain.model.BodyMeasurement;
 
 import java.time.LocalDate;
 import java.util.List;

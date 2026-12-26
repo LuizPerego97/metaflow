@@ -6,7 +6,7 @@ import com.perego.metaflow.auth.infrastructure.UserRepository;
 import com.perego.metaflow.shared.config.security.JwtService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -40,7 +41,7 @@ public class AuthController {
             PasswordEncoder passwordEncoder,
             AuthenticationManager authenticationManager,
             JwtService jwtService,
-            @Value("${security.jwt.expiration-ms:3600000}") long expirationMs
+            @Value("${security.jwt.expiration-ms}") long expirationMs
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
@@ -56,11 +57,15 @@ public class AuthController {
         }
 
         String encodedPassword = passwordEncoder.encode(request.password());
-        UserEntity user = new UserEntity(request.username(), encodedPassword, Role.USER);
+        UserEntity user = new UserEntity(
+                request.username(),
+                encodedPassword,
+                Set.of(Role.WORKOUT, Role.BODY_MEASUREMENT)
+        );
         UserEntity saved = userRepository.save(user);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new RegisterResponse(saved.getId(), saved.getUsername(), saved.getRole()));
+                .body(new RegisterResponse(saved.getId(), saved.getUsername(), saved.getRoles()));
     }
 
     @PostMapping("/login")
@@ -79,23 +84,21 @@ public class AuthController {
         return ResponseEntity.ok(new LoginResponse(token, "Bearer", expirationMs));
     }
 
-    @PatchMapping("/users/{id}/role")
-    public ResponseEntity<RegisterResponse> updateRole(
+    @PatchMapping("/users/{id}/roles")
+    public ResponseEntity<RegisterResponse> updateRoles(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateRoleRequest request
+            @Valid @RequestBody UpdateRolesRequest request
     ) {
         return userRepository.findById(id)
                 .map(user -> {
-                    user.changeRole(request.role());
+                    user.changeRoles(request.roles());
                     UserEntity saved = userRepository.save(user);
                     return ResponseEntity.ok(
-                            new RegisterResponse(saved.getId(), saved.getUsername(), saved.getRole())
+                            new RegisterResponse(saved.getId(), saved.getUsername(), saved.getRoles())
                     );
                 })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
-
-
 
     public record RegisterRequest(
             @NotBlank @Size(min = 3, max = 50) String username,
@@ -116,9 +119,9 @@ public class AuthController {
     ) {
     }
 
-    public record UpdateRoleRequest(@NotNull Role role) {
+    public record UpdateRolesRequest(@NotEmpty Set<Role> roles) {
     }
 
-    public record RegisterResponse(UUID id, String username, Role role) {
+    public record RegisterResponse(UUID id, String username, Set<Role> roles) {
     }
 }

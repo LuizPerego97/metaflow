@@ -1,4 +1,7 @@
-package com.perego.metaflow.workouts.domain.model;
+package com.perego.metaflow.bodymeasurements.domain.model;
+
+import com.perego.metaflow.shared.domain.DomainException;
+import com.perego.metaflow.shared.domain.DomainPreconditions;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
