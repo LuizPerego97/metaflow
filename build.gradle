@@ -1,40 +1,68 @@
+// Seção de plugins: adiciona ferramentas ao build (Java, Spring Boot e gerenciamento de versões)
 plugins {
-	id 'java'
-	id 'org.springframework.boot' version '4.2.1'
-	id 'io.spring.dependency-management' version '1.1.7'
+	id 'java' // Suporte para compilar e testar código Java
+	id 'org.springframework.boot' version '4.2.1' // Empacotamento e execução da aplicação Spring Boot
+	id 'io.spring.dependency-management' version '1.1.7' // Controla versões de dependências via BOM (evita conflitos)
 }
 
+// Identificação do projeto (usada na geração do pacote .jar)
 group = 'com.perego'
 version = '0.0.1-SNAPSHOT'
 
+// Variáveis extras do build (centraliza versões para facilitar atualização)
+ext {
+	set('springAiVersion', '2.1.1') // Versão do BOM do Spring AI
+}
+
+// Configuração da versão do Java usada para compilar e rodar o projeto
 java {
 	toolchain {
-		languageVersion = JavaLanguageVersion.of(21)
+		languageVersion = JavaLanguageVersion.of(21) // Fixa o projeto no Java 21
 	}
 }
 
+// De onde o Gradle baixa as bibliotecas
 repositories {
-	mavenCentral()
+	mavenCentral() // Repositório público padrão do ecossistema Java
 }
 
+// Importação de BOMs (listas oficiais de versões compatíveis entre si)
+dependencyManagement {
+	imports {
+		mavenBom "org.springframework.ai:spring-ai-bom:${springAiVersion}" // Alinha as versões dos módulos do Spring AI
+	}
+}
+
+// Bibliotecas que o projeto precisa para compilar, rodar e testar
 dependencies {
-	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-	implementation 'org.springframework.boot:spring-boot-starter-validation'
-	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-	implementation 'org.springframework.boot:spring-boot-starter-security'
-	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0'
-	runtimeOnly 'org.postgresql:postgresql'
-	testRuntimeOnly 'com.h2database:h2'
-	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
-	testImplementation 'org.springframework.security:spring-security-test'
-	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
-	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
-	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+	// --- Core Web, Banco e Segurança ---
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa' // Persistência com JPA/Hibernate
+	implementation 'org.springframework.boot:spring-boot-starter-validation' // Validação de DTOs e campos (@NotNull, @Valid, etc.)
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc' // Criação de APIs REST síncronas (controllers)
+	implementation 'org.springframework.boot:spring-boot-starter-security' // Autenticação, autorização e filtros de segurança
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0' // Documentação automática da API (Swagger UI)
+
+	// --- Inteligência Artificial (Fase 3) ---
+	implementation 'org.springframework.ai:spring-ai-starter-model-openai' // Integração com OpenAI (ChatClient, áudio/Whisper e TTS)
+
+	// --- Bancos de Dados (execução e testes) ---
+	runtimeOnly 'org.postgresql:postgresql' // Driver do PostgreSQL (usado em dev/Docker e produção)
+	testRuntimeOnly 'com.h2database:h2' // Banco em memória H2 (usado só nos testes automatizados)
+
+	// --- Testes Automatizados ---
+	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test' // Suporte de testes para repositórios/JPA
+	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test' // Suporte de testes para validações
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test' // Suporte de testes para controllers (MockMvc)
+	testImplementation 'org.springframework.security:spring-security-test' // Simulação de usuários/roles nos testes de segurança
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher' // Motor que executa os testes do JUnit
+
+	// --- JWT (Autenticação stateless) ---
+	implementation 'io.jsonwebtoken:jjwt-api:0.12.6' // API para criar e ler tokens JWT
+	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6' // Implementação interna do JJWT em tempo de execução
+	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6' // Converte o payload do JWT para/de JSON via Jackson
 }
 
+// Configura a tarefa de testes para usar a plataforma do JUnit 5+
 tasks.named('test') {
 	useJUnitPlatform()
 }
